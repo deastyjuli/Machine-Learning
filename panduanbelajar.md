@@ -46,7 +46,7 @@ Berbeda dengan *Deep Learning* (seperti CNN atau YOLO) yang membutuhkan jutaan p
 ## 3. Bedah Konsep Setiap Tahap
 
 ### A. Pembagian Dataset & Pencegahan *Data Leakage*
-Dataset COCO Anda memiliki total **3.121 gambar** yang berisi **4.860 objek buah kopi**, terbagi dengan rasio **80% : 10% : 10%**:
+ **4.860 objek buah kopi**, terbagi dengan rasio **80% : 10% : 10%**:
 * **Train (`3.907` buah / ~80%):** Data utama untuk melatih model mengenali pola.
 * **Validation (`472` buah / ~10%):** "Simulasi ujian" untuk memilih pengaturan (*hyperparameter*) terbaik bagi masing-masing algoritma.
 * **Test (`481` buah / ~10%):** "Ujian akhir" yang dikunci rapat hingga tahap evaluasi paling akhir.
