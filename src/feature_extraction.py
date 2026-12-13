@@ -1,6 +1,6 @@
 import argparse
 from pathlib import Path
-from typing import List
+from typing import List, Optional
 import cv2
 import numpy as np
 import pandas as pd
@@ -27,7 +27,38 @@ def get_feature_names() -> List[str]:
     return names
 
 
-def extract_hsv_features(bgr_image: np.ndarray) -> np.ndarray:
+def create_fruit_mask(bgr_image: np.ndarray, min_ratio: float = 0.15) -> Optional[np.ndarray]:
+    """
+    Membuat mask objek buah (255 = area buah, 0 = latar belakang) untuk mengurangi
+    pengaruh background/daun/ruang kosong pada fitur HSV, Lab, dan GLCM.
+    Mengembalikan None jika area mask terlalu kecil (< min_ratio) agar aman fallback ke seluruh citra.
+    """
+    h, w = bgr_image.shape[:2]
+    total_pixels = float(h * w)
+    if total_pixels <= 0:
+        return None
+
+    hsv = cv2.cvtColor(bgr_image, cv2.COLOR_BGR2HSV)
+    sat = hsv[:, :, 1]
+    val = hsv[:, :, 2]
+
+    # Segmentasi awal berbasis saturasi & rentang kecerahan buah (hijau/kuning/merah)
+    mask = ((sat >= 35) & (val >= 25) & (val <= 245)).astype(np.uint8) * 255
+
+    kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (5, 5))
+    mask = cv2.morphologyEx(mask, cv2.MORPH_CLOSE, kernel, iterations=2)
+    mask = cv2.morphologyEx(mask, cv2.MORPH_OPEN, kernel, iterations=1)
+
+    active_pixels = float(np.count_nonzero(mask))
+    if active_pixels < min_ratio * total_pixels:
+        return None
+
+    return mask
+
+
+def extract_hsv_features(
+    bgr_image: np.ndarray, mask: Optional[np.ndarray] = None
+) -> np.ndarray:
     """
     A. Fitur HSV (32 fitur):
     - Hue: 16 bin (rentang OpenCV 0..180)
@@ -37,9 +68,9 @@ def extract_hsv_features(bgr_image: np.ndarray) -> np.ndarray:
     """
     hsv = cv2.cvtColor(bgr_image, cv2.COLOR_BGR2HSV)
 
-    hist_h = cv2.calcHist([hsv], [0], None, [16], [0, 180]).flatten().astype(np.float64)
-    hist_s = cv2.calcHist([hsv], [1], None, [8], [0, 256]).flatten().astype(np.float64)
-    hist_v = cv2.calcHist([hsv], [2], None, [8], [0, 256]).flatten().astype(np.float64)
+    hist_h = cv2.calcHist([hsv], [0], mask, [16], [0, 180]).flatten().astype(np.float64)
+    hist_s = cv2.calcHist([hsv], [1], mask, [8], [0, 256]).flatten().astype(np.float64)
+    hist_v = cv2.calcHist([hsv], [2], mask, [8], [0, 256]).flatten().astype(np.float64)
 
     hist_h = hist_h / (hist_h.sum() + 1e-12)
     hist_s = hist_s / (hist_s.sum() + 1e-12)
@@ -48,13 +79,34 @@ def extract_hsv_features(bgr_image: np.ndarray) -> np.ndarray:
     return np.concatenate([hist_h, hist_s, hist_v])
 
 
-def extract_lab_features(bgr_image: np.ndarray) -> np.ndarray:
+def extract_lab_features(
+    bgr_image: np.ndarray, mask: Optional[np.ndarray] = None
+) -> np.ndarray:
     """
     B. Fitur CIELAB (6 fitur):
     Mean dan Standard Deviation untuk channel L, a, dan b.
+    Jika mask tersedia, statistik dihitung pada piksel di dalam mask.
     """
     lab = cv2.cvtColor(bgr_image, cv2.COLOR_BGR2LAB).astype(np.float64)
     l_ch, a_ch, b_ch = cv2.split(lab)
+
+    if mask is not None and mask.shape[:2] == bgr_image.shape[:2]:
+        valid = mask > 0
+        if int(np.count_nonzero(valid)) > 0:
+            l_vals = l_ch[valid]
+            a_vals = a_ch[valid]
+            b_vals = b_ch[valid]
+            return np.array(
+                [
+                    np.mean(l_vals),
+                    np.std(l_vals),
+                    np.mean(a_vals),
+                    np.std(a_vals),
+                    np.mean(b_vals),
+                    np.std(b_vals),
+                ],
+                dtype=np.float64,
+            )
 
     return np.array(
         [
@@ -69,7 +121,9 @@ def extract_lab_features(bgr_image: np.ndarray) -> np.ndarray:
     )
 
 
-def extract_glcm_features(bgr_image: np.ndarray) -> np.ndarray:
+def extract_glcm_features(
+    bgr_image: np.ndarray, mask: Optional[np.ndarray] = None
+) -> np.ndarray:
     """
     C. Fitur Tekstur GLCM (5 fitur):
     - Grayscale & resize ke 64 x 64
@@ -79,10 +133,17 @@ def extract_glcm_features(bgr_image: np.ndarray) -> np.ndarray:
     - Rata-rata nilai contrast, correlation, energy, homogeneity, dissimilarity.
     """
     gray = cv2.cvtColor(bgr_image, cv2.COLOR_BGR2GRAY)
-    gray_resized = cv2.resize(gray, (64, 64), interpolation=cv2.INTER_AREA)
+    gray_resized = cv2.resize(gray, (64, 64), interpolation=cv2.INTER_AREA).astype(np.float64)
+
+    if mask is not None and mask.shape[:2] == bgr_image.shape[:2]:
+        mask_resized = cv2.resize(mask, (64, 64), interpolation=cv2.INTER_NEAREST) > 0
+        if int(np.count_nonzero(mask_resized)) > 0:
+            # Isi area luar mask dengan rata-rata intensitas objek agar tidak memicu tepi semu pada GLCM
+            mean_fg = float(np.mean(gray_resized[mask_resized]))
+            gray_resized = np.where(mask_resized, gray_resized, mean_fg)
 
     # Kuantisasi intensitas 0..255 ke 0..15
-    quantized = np.floor(gray_resized.astype(np.float64) / (256.0 / GLCM_LEVELS)).astype(np.uint8)
+    quantized = np.floor(gray_resized / (256.0 / GLCM_LEVELS)).astype(np.uint8)
     quantized = np.clip(quantized, 0, GLCM_LEVELS - 1)
 
     glcm = graycomatrix(
@@ -112,9 +173,11 @@ def extract_features_from_image(bgr_image: np.ndarray) -> np.ndarray:
     if bgr_image.ndim != 3 or bgr_image.shape[2] != 3:
         raise ValueError(f"Citra harus berformat BGR 3-channel, diterima shape: {bgr_image.shape}")
 
-    hsv_feats = extract_hsv_features(bgr_image)
-    lab_feats = extract_lab_features(bgr_image)
-    glcm_feats = extract_glcm_features(bgr_image)
+    fruit_mask = create_fruit_mask(bgr_image)
+
+    hsv_feats = extract_hsv_features(bgr_image, mask=fruit_mask)
+    lab_feats = extract_lab_features(bgr_image, mask=fruit_mask)
+    glcm_feats = extract_glcm_features(bgr_image, mask=fruit_mask)
 
     features = np.concatenate([hsv_feats, lab_feats, glcm_feats])
     if features.shape[0] != 43:

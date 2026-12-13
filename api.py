@@ -79,20 +79,29 @@ async def predict_coffee_ripeness(file: UploadFile = File(...)) -> Dict[str, Any
         if image_bgr is None:
             raise HTTPException(status_code=400, detail="Gagal membaca format citra.")
 
-        # Jalankan prediksi menggunakan pipeline ekstraksi 43 fitur + Random Forest
-        result = predictor.predict_image(image_bgr)
+               # Jalankan prediksi menggunakan pipeline ekstraksi 43 fitur + Random Forest
+        result = predictor.predict_bgr_image(image_bgr)
+
+        probs = result.get("probabilities") or {}
+        conf = result.get("confidence")
 
         return {
             "success": True,
             "filename": file.filename,
             "prediction": result["predicted_class"],
-            "confidence": round(float(result["confidence"]) * 100, 2),
+            "confidence": round(float(conf) * 100, 2) if conf is not None else 0.0,
             "probabilities": {
                 cls: round(float(prob) * 100, 2)
-                for cls, prob in result.get("probabilities", {}).items()
+                for cls, prob in probs.items()
             },
+            "warning_suspected_multi_fruit": bool(
+                result.get("warning_suspected_multi_fruit", False)
+            ),
         }
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
     except HTTPException:
         raise
     except Exception as exc:
         raise HTTPException(status_code=500, detail=f"Terjadi kesalahan saat prediksi: {exc}")
+
