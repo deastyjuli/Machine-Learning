@@ -42,7 +42,6 @@ def create_fruit_mask(bgr_image: np.ndarray, min_ratio: float = 0.15) -> Optiona
     sat = hsv[:, :, 1]
     val = hsv[:, :, 2]
 
-    # Segmentasi awal berbasis saturasi & rentang kecerahan buah (hijau/kuning/merah)
     mask = ((sat >= 35) & (val >= 25) & (val <= 245)).astype(np.uint8) * 255
 
     kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (5, 5))

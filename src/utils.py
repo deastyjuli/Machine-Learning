@@ -5,7 +5,6 @@ from typing import Any, Dict, Optional
 import numpy as np
 
 
-# Pemetaan label mentah dari COCO ke 3 kelas target standar
 CLASS_MAPPING: Dict[str, str] = {
     "mentah": "mentah",
     "setengah matang": "setengah_matang",

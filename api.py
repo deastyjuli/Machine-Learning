@@ -2,7 +2,6 @@ import sys
 from pathlib import Path
 from typing import Dict, Any
 
-# Tambahkan folder 'src' ke sys.path agar import internal di src/predict.py terbaca
 ROOT_DIR = Path(__file__).resolve().parent
 SRC_DIR = ROOT_DIR / "src"
 if str(SRC_DIR) not in sys.path:
@@ -22,7 +21,6 @@ app = FastAPI(
     version="1.0.0",
 )
 
-# Izinkan akses dari aplikasi mobile Flutter / web selama pengembangan
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
@@ -31,7 +29,6 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# Muat model terbaik satu kali saat server menyala agar inferensi cepat
 MODEL_PATH = Path("models/best_model.joblib")
 METADATA_PATH = Path("models/model_metadata.json")
 predictor: CoffeeRipenessPredictor | None = None
@@ -71,7 +68,6 @@ async def predict_coffee_ripeness(file: UploadFile = File(...)) -> Dict[str, Any
         raise HTTPException(status_code=400, detail="File yang diunggah harus berupa gambar.")
 
     try:
-        # Baca byte gambar dari request HTTP lalu decode menjadi array BGR OpenCV
         contents = await file.read()
         np_arr = np.frombuffer(contents, np.uint8)
         image_bgr = cv2.imdecode(np_arr, cv2.IMREAD_COLOR)
@@ -79,7 +75,6 @@ async def predict_coffee_ripeness(file: UploadFile = File(...)) -> Dict[str, Any
         if image_bgr is None:
             raise HTTPException(status_code=400, detail="Gagal membaca format citra.")
 
-               # Jalankan prediksi menggunakan pipeline ekstraksi 43 fitur + Random Forest
         result = predictor.predict_bgr_image(image_bgr)
 
         probs = result.get("probabilities") or {}

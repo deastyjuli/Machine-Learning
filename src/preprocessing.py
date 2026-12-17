@@ -34,16 +34,12 @@ def check_crop_quality(
             "suspected_multi_fruit": False,
         }
 
-    # Cek varians piksel (citra solid/blank)
     if float(np.std(crop)) < 3.0:
         return {"is_valid": False, "reason": "low_variance_blank", "suspected_multi_fruit": False}
 
-    # Indikasi potensi >1 buah:
-    # A. Rasio aspek memanjang (dua buah berjejer horizontal/vertikal)
     aspect_ratio = max(w / float(h), h / float(w))
     suspected_multi = aspect_ratio >= multi_fruit_aspect_threshold
 
-    # B. Analisis kontur objek latar depan (saturasi tinggi pada HSV)
     if not suspected_multi:
         hsv = cv2.cvtColor(crop, cv2.COLOR_BGR2HSV)
         sat = hsv[:, :, 1]
@@ -133,7 +129,6 @@ def crop_and_save_dataset(
             logger.warning(f"Split '{split}' kosong, dilewati.")
             continue
 
-        # Kelompokkan berdasarkan image_path agar setiap gambar sumber hanya dibaca sekali
         grouped = df.groupby("image_path")
         valid_count = 0
         invalid_count = 0
@@ -151,7 +146,6 @@ def crop_and_save_dataset(
             for _, row in group.iterrows():
                 x, y, w, h = row["bbox_x"], row["bbox_y"], row["bbox_w"], row["bbox_h"]
 
-                # Pastikan koordinat berada di dalam dimensi gambar (clamping)
                 x1 = max(0, int(round(x)))
                 y1 = max(0, int(round(y)))
                 x2 = min(img_w, int(round(x + w)))

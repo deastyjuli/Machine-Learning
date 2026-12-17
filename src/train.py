@@ -175,12 +175,10 @@ def train_all_models(features_csv: Path, models_dir: Path, results_dir: Path) ->
 
     logger.info(f"Jumlah sampel Train: {len(X_train)} | Validation: {len(X_valid)}")
 
-    # 1. Tuning menggunakan validation set
     svm_params, svm_val_f1, svm_hist = tune_svm(X_train, y_train, X_valid, y_valid)
     knn_params, knn_val_f1, knn_hist = tune_knn(X_train, y_train, X_valid, y_valid)
     rf_params, rf_val_f1, rf_hist = tune_random_forest(X_train, y_train, X_valid, y_valid)
 
-    # 2. Gabungkan train + validation untuk pelatihan model final (tanpa menyentuh test)
     X_train_full = np.vstack([X_train, X_valid])
     y_train_full = np.concatenate([y_train, y_valid])
     logger.info(f"Melatih ulang model final dengan gabungan Train + Valid ({len(X_train_full)} sampel)...")
@@ -231,7 +229,6 @@ def train_all_models(features_csv: Path, models_dir: Path, results_dir: Path) ->
     )
     final_rf.fit(X_train_full, y_train_full)
 
-    # 3. Simpan seluruh artefak model
     models_dir = ensure_dir(models_dir)
     results_dir = ensure_dir(results_dir)
 
